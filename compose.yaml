@@ -1,0 +1,35 @@
+name: healthguard
+
+services:
+  backend:
+    image: ${HEALTHGUARD_IMAGE:-healthguard-backend:local}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    init: true
+    restart: unless-stopped
+    environment:
+      HEALTHGUARD_DB_PATH: /var/lib/healthguard/healthguard.sqlite3
+    volumes:
+      - sqlite-data:/var/lib/healthguard
+    expose:
+      - "8000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    cpus: ${BACKEND_CPUS:-0.5}
+    mem_limit: ${BACKEND_MEMORY_LIMIT:-1g}
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  sqlite-data:

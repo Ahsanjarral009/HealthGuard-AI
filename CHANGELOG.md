@@ -1,5 +1,17 @@
 # Changelog
 
+## Persistent Docker backend and VPS preparation
+
+- Replaced the SQL-driver-based image with a Python 3.12 multi-stage CPU-inference image, running as UID/GID 10001 with a model-aware health check.
+- Added a runtime-only build-context allowlist and CPU-only XGBoost 3.1.3 dependencies sharing common runtime pins.
+- Added Compose configuration with a persistent SQLite directory, read-only root filesystem, restart/logging/resource settings, optional loopback port, and optional Caddy HTTPS with persistent certificate volumes.
+- Added interactive server-account creation and a consistent online SQLite backup helper; no laptop database or default account enters the image.
+- Added an isolated container smoke check for prediction, account/session/history persistence through replacement and down/up, and backup integrity.
+- Replaced the automatic EC2 deployment workflow with container build/smoke checks. The Android/S3 workflow is unchanged.
+- Added `.env.example` and a VPS deployment guide covering DNS, HTTPS, existing proxies, Android API URLs, backup handling, and updates.
+- Local Linux/amd64 image build, non-root model inference, persistence through replacement and down/up, online-backup integrity/export, both Compose configurations, and Caddy configuration validation passed.
+- The shared-Martlee-VPS plan uses its own project, volume, resource limits, prebuilt image, and a separately checked loopback port. VPS rollout and a VPS-specific APK require live server/DNS configuration; no public server was changed by this preparation.
+
 ## SQLite and Android Wi-Fi demo update
 
 ### Backend
@@ -37,5 +49,5 @@
 - Eight backend integration tests passed.
 - Debug APK build succeeded; latest small UI fixes also compiled successfully.
 - Phone installation, Wi-Fi login, synthetic assessment inference, and SQLite persistence were observed.
-- Further phone testing was stopped at the user's request. Phone-UI history reopening/restart persistence were not independently confirmed, and the last small UI fixes were built but not reinstalled during that session.
+- Phone-UI history reopening/restart persistence were not independently confirmed, and the final small UI fixes compiled but were not reinstalled during that verification session.
 - Docker/VPS deployment remains a later milestone. The publishing commit skips the existing push-triggered deployment workflow.

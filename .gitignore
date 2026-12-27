@@ -32,3 +32,7 @@ my-fastapi-image.tar
 # OS
 .DS_Store
 Thumbs.db
+
+# Local SQLite backup exports
+backups/
+healthguard-backend-*.tar

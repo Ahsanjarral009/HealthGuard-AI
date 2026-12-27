@@ -1,0 +1,5 @@
+# Local access, or an existing reverse proxy installed directly on the VPS.
+services:
+  backend:
+    ports:
+      - "${BACKEND_BIND_ADDRESS:-127.0.0.1}:${BACKEND_PORT:-28000}:8000"

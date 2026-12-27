@@ -21,7 +21,7 @@ HealthGuard AI guides a user through a profile, manually entered vital signs, an
 - [Repository layout](#repository-layout)
 - [Changes in this update](#changes-in-this-update)
 - [Validation and current limitations](#validation-and-current-limitations)
-- [Deployment status](#deployment-status)
+- [Docker and VPS deployment](#docker-and-vps-deployment)
 
 ## Architecture
 
@@ -86,9 +86,9 @@ Optional notes and the UI gender field are not sent as model inputs by the curre
 | Persistence | Python `sqlite3`, foreign keys, WAL mode | Users, sessions, assessments, features, and predictions |
 | Authentication | Python standard library: PBKDF2-HMAC-SHA256, `secrets`, SHA-256 | Salted password hashes and hashed session-token storage |
 | Verification | Python `unittest`, FastAPI TestClient, HTTPX | Backend integration tests |
-| Existing deployment assets | Dockerfile and GitHub Actions | Legacy Docker Hub / EC2 backend pipeline and signed Android / S3 pipeline |
+| Deployment | Docker Compose, Caddy, GitHub Actions | Persistent SQLite container setup, optional HTTPS proxy, container checks, and existing Android/S3 pipeline |
 
-Runtime dependencies are in [`Backend/requirements.txt`](Backend/requirements.txt). Test dependencies are in [`Backend/requirements-dev.txt`](Backend/requirements-dev.txt). Dataset preparation also imports `imbalanced-learn`; it is not needed to serve the saved models.
+Shared runtime pins are in [`Backend/requirements-core.txt`](Backend/requirements-core.txt). Normal Python installs use [`Backend/requirements.txt`](Backend/requirements.txt); the CPU-only container uses [`Backend/requirements-docker.txt`](Backend/requirements-docker.txt). Test dependencies are in [`Backend/requirements-dev.txt`](Backend/requirements-dev.txt). Dataset preparation also imports `imbalanced-learn`; it is not needed to serve the saved models.
 
 ## Machine-learning models
 
@@ -388,9 +388,11 @@ See [CHANGELOG.md](CHANGELOG.md) for implementation and verification details. Th
 Previously completed verification for this update:
 
 - Eight backend integration tests passed with the bundled models and a temporary SQLite database: health, password storage/login rejection, duplicate registration, saved predictions/account isolation, emergency/list inputs, authorization, invalid features, and rollback.
+- Docker Linux/amd64 image built successfully and runs as UID/GID 10001. Real-model prediction, authenticated history, persistence after replacement and Compose down/up, and online-backup export/integrity checks passed in an isolated disposable project.
+- Local and VPS Compose configuration validation passed; Caddy accepted the HTTPS proxy configuration. Public DNS, live certificate issuance, and VPS rollout are not yet performed.
 - Android `assembleDebug` succeeded.
 - The app was installed on an Android phone; Wi-Fi login, a real model prediction from synthetic input, and database persistence were observed. The saved assessment contained all 27 inputs and the full five-risk response.
-- Further phone testing was stopped at the user's request. History reopening and restart persistence were not independently confirmed through the phone UI. The last small onboarding/copy/color fixes were built after the phone installation; that installed build was not updated again during the stopped test session.
+- History reopening and restart persistence were not independently confirmed through the phone UI. The latest onboarding/copy/color fixes compiled successfully; the observed phone installation preceded those final UI changes.
 
 To run the backend checks yourself:
 
@@ -403,15 +405,34 @@ Pop-Location
 
 Remaining limits include manual vital entry, synthetic-data training, incomplete deployed-training provenance, machine-specific paths in older experiment scripts, and no validated public production deployment. Sharing is text sharing through Android, not a PDF export. The application is not an offline on-device ML app.
 
-## Deployment status
+## Docker and VPS deployment
 
-The current verified setup is **Android phone -> laptop FastAPI backend -> local SQLite**. Keep the laptop/backend running while demonstrating it.
+The backend now has a Python 3.12 CPU-inference image, a persistent SQLite volume,
+non-root execution, a model-aware health check, and optional Caddy HTTPS.
 
-The repository already contains a Dockerfile and these legacy GitHub Actions workflows:
+For the shared Martlee Ubuntu VPS, use the isolated loopback backend behind the existing proxy after a read-only port/resource check; do not start another proxy on its occupied public ports. HealthGuard uses a separate project and SQLite volume.
 
-- `fastapi-cd.yml`: backend changes on `main` can build/push a Docker Hub image and replace an EC2 container.
-- `android-ci.yml`: Android changes on `android-deployment` can build/sign a release and upload it to S3, using configured repository secrets.
+For local container access:
 
-Those assets do not mean the SQLite update has been deployed. The existing EC2 `docker run` command has no database volume and exposes HTTP. Before using it or moving to the planned VPS, configure durable SQLite storage, HTTPS, server accounts, and a tested startup/health-check path. Keep the database and its WAL sidecar files together when managing persistent storage; use a consistent SQLite backup method for a live database.
+```bash
+docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait
+```
 
-The publication commit for this local-demo update uses GitHub's supported `[skip ci]` marker so publishing the code does not run the old push-triggered EC2 deployment. Later commits that change backend paths can trigger it again. See [GitHub's workflow-skip documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs).
+Open `http://localhost:28000/health`. On the shared Martlee VPS, retain the loopback
+configuration and route a new hostname through the existing proxy. The optional
+`compose.vps.yaml` with its own Caddy is for a standalone server with free ports
+80/443; it requires `.env` hostname and certificate-email settings. Build Android with the resulting
+`https://api.yourdomain.com/` URL. A new server database needs a server account;
+the laptop demo account is not embedded in the image.
+
+See **[Docker/VPS deployment guide](docs/DEPLOYMENT.md)** for server/DNS requirements,
+account creation, persistent-volume behavior, online backups, updates, and the
+Android connection steps. Named volumes survive container replacement and normal
+Compose down/up; deleting volumes deletes the stored database.
+
+The backend workflow now builds and checks the container instead of automatically
+replacing the legacy EC2 container. VPS rollout is manual. The existing
+`android-ci.yml` workflow for the `android-deployment` branch remains unchanged.
+
+The existing Android phone -> laptop setup remains available. Publishing the
+container setup does not deploy it to a VPS or change the installed APK's URL.

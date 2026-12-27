@@ -1,0 +1,18 @@
+# Allowlist: neither the local database nor Android/build/training data enters the build context.
+**
+!Dockerfile
+!Backend/
+!Backend/requirements-core.txt
+!Backend/requirements-docker.txt
+!Backend/fastapi_app.py
+!Backend/deployment.py
+!Backend/auth.py
+!Backend/db.py
+!Backend/db_save_prediction.py
+!Backend/backup_sqlite.py
+!Backend/create_user.py
+!Backend/pulseox_final_model.pkl
+!Backend/pulseox_scaler.pkl
+!Backend/pulseox_rf_model.pkl
+!Backend/pulseox_xgb_models.pkl
+!Backend/pulseox_mlp_model.pkl

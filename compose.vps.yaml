@@ -1,0 +1,32 @@
+# Use with compose.yaml when Caddy should manage HTTPS on this VPS.
+services:
+  backend:
+    environment:
+      # Only the internal proxy can reach the backend in this configuration.
+      FORWARDED_ALLOW_IPS: "*"
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in .env to your API hostname}
+      TLS_EMAIL: ${TLS_EMAIL:?Set TLS_EMAIL in .env to your certificate contact email}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy-data:
+  caddy-config:
