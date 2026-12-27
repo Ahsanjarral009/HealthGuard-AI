@@ -1,5 +1,15 @@
 # Changelog
 
+## Live isolated VPS deployment and Android 1.1
+
+- Deployed the verified backend image on Ubuntu with its own SQLite volume, 0.5-CPU/1-GiB backend limits, and no published host ports.
+- Added `compose.tunnel.yaml` for a dedicated Cloudflare Tunnel connector with a file-mounted, Git-ignored credential; Martlee's connector and routing remain separate.
+- Published `healthguard.martlee.pk` through its own proxied CNAME and tunnel ingress.
+- Verified public HTTPS, private-account login, real-model prediction, and saved history. The account, existing session, and report survived backend-container recreation; an initial online backup passed integrity checks.
+- Checked all eight Martlee container identities, start times, restart counts, health states, and tunnel configuration against the pre-deployment baseline; no differences were found. Its public storefront and API health endpoints returned 200.
+- Updated Android to version 1.1 / code 2 and made the HealthGuard HTTPS endpoint the default, retaining the Gradle override for local use.
+- Credentials remain outside the repository. No known-password account is seeded into the container image.
+
 ## Persistent Docker backend and VPS preparation
 
 - Replaced the SQL-driver-based image with a Python 3.12 multi-stage CPU-inference image, running as UID/GID 10001 with a model-aware health check.

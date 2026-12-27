@@ -298,7 +298,7 @@ The APK is generated at:
 Frontend Android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The Gradle property feeds `BuildConfig.API_BASE_URL` used by the shared API client. Its default is a placeholder; supply a real address. Debug builds allow local HTTP. Release builds require HTTPS and a deployment URL such as `https://api.yourdomain.com/`. An installable release also needs release signing configured.
+The Gradle property feeds `BuildConfig.API_BASE_URL` used by the shared API client. Its default is `https://healthguard.martlee.pk/`; override it explicitly when using a local server. Debug builds allow local HTTP. Release builds require HTTPS and a deployment URL such as `https://api.yourdomain.com/`. An installable release also needs release signing configured.
 
 For wireless debugging, enable Developer options and Wireless debugging on a compatible phone, then:
 
@@ -403,14 +403,14 @@ Push-Location Backend
 Pop-Location
 ```
 
-Remaining limits include manual vital entry, synthetic-data training, incomplete deployed-training provenance, machine-specific paths in older experiment scripts, and no validated public production deployment. Sharing is text sharing through Android, not a PDF export. The application is not an offline on-device ML app.
+Remaining limits include manual vital entry, synthetic-data training, incomplete deployed-training provenance, machine-specific paths in older experiment scripts, and no clinical validation or production-service guarantee. Sharing is text sharing through Android, not a PDF export. The application is not an offline on-device ML app.
 
 ## Docker and VPS deployment
 
 The backend now has a Python 3.12 CPU-inference image, a persistent SQLite volume,
-non-root execution, a model-aware health check, and optional Caddy HTTPS.
+non-root execution, a model-aware health check, dedicated Cloudflare Tunnel support, and optional standalone Caddy HTTPS.
 
-For the shared Martlee Ubuntu VPS, use the isolated loopback backend behind the existing proxy after a read-only port/resource check; do not start another proxy on its occupied public ports. HealthGuard uses a separate project and SQLite volume.
+The shared Ubuntu VPS deployment uses a dedicated HealthGuard Cloudflare Tunnel with **no published host ports**, a separate Compose project, and its own SQLite volume. The existing Martlee containers and tunnel are independent.
 
 For local container access:
 
@@ -418,21 +418,27 @@ For local container access:
 docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait
 ```
 
-Open `http://localhost:28000/health`. On the shared Martlee VPS, retain the loopback
-configuration and route a new hostname through the existing proxy. The optional
-`compose.vps.yaml` with its own Caddy is for a standalone server with free ports
-80/443; it requires `.env` hostname and certificate-email settings. Build Android with the resulting
-`https://api.yourdomain.com/` URL. A new server database needs a server account;
-the laptop demo account is not embedded in the image.
+Open `http://localhost:28000/health` for the local override. The live Android build
+uses **https://healthguard.martlee.pk/**. On the deployed shared VPS, use
+`compose.yaml` with `compose.tunnel.yaml`; its connector routes only HealthGuard's
+hostname to `backend:8000` and needs no host proxy or firewall change.
+
+The loopback override remains available for an existing-proxy deployment. The
+optional `compose.vps.yaml` with Caddy is for a standalone server with free ports
+80/443. A fresh server database needs a private server account; the documented
+local demo password is not used for the live account.
 
 See **[Docker/VPS deployment guide](docs/DEPLOYMENT.md)** for server/DNS requirements,
 account creation, persistent-volume behavior, online backups, updates, and the
 Android connection steps. Named volumes survive container replacement and normal
 Compose down/up; deleting volumes deletes the stored database.
 
-The backend workflow now builds and checks the container instead of automatically
+The backend workflow builds and checks the container instead of automatically
 replacing the legacy EC2 container. VPS rollout is manual. The existing
 `android-ci.yml` workflow for the `android-deployment` branch remains unchanged.
 
-The existing Android phone -> laptop setup remains available. Publishing the
-container setup does not deploy it to a VPS or change the installed APK's URL.
+The local phone/laptop setup remains available through `-PAPI_BASE_URL`. Android
+version 1.1 (version code 2) targets the VPS URL. Live deployment verification
+covered HTTPS, login, real-model prediction, saved history, container-recreation
+persistence, and a consistent SQLite backup. Martlee container identities, start
+times, restart counts, health, and tunnel configuration matched their baseline.

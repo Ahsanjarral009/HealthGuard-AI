@@ -16,9 +16,9 @@ android {
         applicationId = "com.example.smart_disease_prediction_sys"
         minSdk = 28
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
-        val apiBaseUrl = providers.gradleProperty("API_BASE_URL").orElse("https://api.example.com/").get()
+        versionCode = 2
+        versionName = "1.1"
+        val apiBaseUrl = providers.gradleProperty("API_BASE_URL").orElse("https://healthguard.martlee.pk/").get()
         buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl.trimEnd('/')}/\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

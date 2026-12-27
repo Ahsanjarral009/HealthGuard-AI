@@ -36,3 +36,4 @@ Thumbs.db
 # Local SQLite backup exports
 backups/
 healthguard-backend-*.tar
+secrets/

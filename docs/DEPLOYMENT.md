@@ -27,7 +27,54 @@ flowchart LR
 
 Normal Python installs use `requirements.txt`. The image uses `requirements-docker.txt`, sharing pinned core dependencies but substituting the CPU-only XGBoost 3.1.3 distribution. The Python import remains `xgboost`; GPU support is not needed for this inference service. See [XGBoost installation documentation](https://xgboost.readthedocs.io/en/release_3.1.0/install.html).
 
-## Shared Ubuntu VPS: preserve Martlee
+## Active shared-VPS deployment: dedicated Cloudflare Tunnel
+
+The live hostname is **https://healthguard.martlee.pk/**. This deployment uses
+`compose.yaml` + `compose.tunnel.yaml` and a separate remotely managed Cloudflare
+Tunnel named `healthguard-api`. Cloudflare ingress maps only that hostname to
+`http://backend:8000`, followed by a catch-all 404 rule. A proxied CNAME points to
+the HealthGuard tunnel. The connector initiates outbound connections; neither
+HealthGuard container publishes a host port.
+
+This was selected after inspecting the running server: Martlee already had its
+own healthy tunnel. HealthGuard did not reuse that connector, join its network,
+edit its DNS/routing, or change any host proxy/firewall configuration.
+
+The deployment bundle lives in the SSH user's `~/healthguard` directory. Its
+`.env` selects the prebuilt backend image and pinned connector image. The tunnel
+token is stored only at `secrets/tunnel-token`, mounted as a Compose secret, and
+excluded from Git. Keep the secrets directory mode 0700. This local file-backed
+Compose secret uses a read-only token file readable by the non-root connector;
+the protected parent directory controls access on the host.
+
+Operational commands from that deployment directory:
+
+```bash
+docker compose -f compose.yaml -f compose.tunnel.yaml ps
+docker compose -f compose.yaml -f compose.tunnel.yaml logs --tail=100 backend tunnel
+docker compose -f compose.yaml -f compose.tunnel.yaml up -d --no-build --wait
+```
+
+Create additional accounts through `python create_user.py` in the backend
+container or the HTTPS registration endpoint. The private live demo account uses
+a generated password; the public local-demo password in the README does not log
+in to this server. No passwords or tunnel tokens are part of this repository.
+
+For backups, use the commands below with `compose.tunnel.yaml` in place of
+`compose.vps.yaml`. The initial deployment backup is stored under
+`/var/lib/healthguard/backups/initial-deployment.sqlite3` in HealthGuard's volume.
+Copy backups off-server to protect against loss of the VPS/volume.
+
+Android version 1.1 (code 2) uses the live hostname by default. A custom server
+still can be selected using `-PAPI_BASE_URL`.
+
+Verified on the live deployment: HTTPS, private-account login, real-model
+prediction, history, pre-existing-session persistence through container
+recreation, and backup integrity. Martlee's eight container identities/start
+times/restart counts/health and its tunnel configuration were unchanged from the
+recorded baseline. Both public Martlee health checks returned 200.
+
+## Earlier shared-host routing alternative: preserve Martlee
 
 Martlee is already running on the target VPS. The Martlee deployment notes reserve
 host ports 18080/18443 for its Caddy service and identify other services on 80/443;
@@ -52,7 +99,7 @@ The intended shared-server rollout is:
 
 The commands below are a runbook, not authorization to replace Martlee, change its
 Cloudflare origin rule, restart Docker, reboot the VPS, reset a firewall, or prune
-containers/volumes. No VPS services were changed while preparing this repository.
+containers/volumes. This earlier alternative is retained as guidance; the active deployment above uses a separate tunnel instead.
 
 Example prebuilt-image transfer, after confirming `linux/amd64` on the VPS:
 
@@ -266,7 +313,7 @@ To roll back the code, select a previously built image tag in `.env` and run `up
 
 `.github/workflows/fastapi-cd.yml` now builds the image and runs the isolated persistence/backup smoke check on relevant pushes, pull requests, and manual runs. It does not push images to a registry, connect to EC2, or deploy to a VPS. The existing Android/S3 workflow is unchanged.
 
-This prepares a single-host demonstration deployment. Public VPS rollout and certificate issuance need the actual server and DNS information; they are not implied by a successful local build. Keep using synthetic data. Before offering this beyond a controlled demo, assess request limits, anonymous registration/inference endpoints, HTTPS-only access, monitoring, backups, and the project's documented ML limitations.
+This prepares a single-host demonstration deployment. A later rollout to a different server still requires that server and DNS information; the live deployment is described above. Keep using synthetic data. Before offering this beyond a controlled demo, assess request limits, anonymous registration/inference endpoints, HTTPS-only access, monitoring, backups, and the project's documented ML limitations.
 
 ## Local verification completed
 
@@ -275,8 +322,7 @@ This prepares a single-host demonstration deployment. Public VPS rollout and cer
 - User credentials, session tokens, and full saved predictions survived forced container replacement and Compose down/up with the named volume retained.
 - The online backup exported from the mounted data volume passed SQLite integrity and saved-record checks.
 - Local/VPS Compose configurations and the Caddy configuration validated.
-- Tests used only unique disposable `healthguard-smoke-*` local projects. No remote VPS, DNS, Martlee container, or Martlee volume was changed.
+- Those local tests used only unique disposable `healthguard-smoke-*` projects; the subsequent live rollout is recorded in the active-deployment section above.
 
 The first backup export attempt from `/tmp` hit Docker's tmpfs-copy limitation.
-The verified runbook exports from the data volume instead. Public TLS, shared-host
-resource headroom, and live proxy routing still require verification on the VPS.
+The verified runbook exports from the data volume instead. Those local checks were followed by the live deployment verification recorded above.

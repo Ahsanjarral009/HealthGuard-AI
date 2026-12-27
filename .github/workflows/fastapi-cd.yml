@@ -41,6 +41,7 @@ jobs:
         run: |
           docker compose -f compose.yaml -f compose.local.yaml config --quiet
           docker compose -f compose.yaml -f compose.vps.yaml config --quiet
+          docker compose -f compose.yaml -f compose.tunnel.yaml config --quiet
       - name: Build CPU inference image
         run: docker build --tag healthguard-backend:ci .
       - name: Verify inference, persistent SQLite, and online backup
