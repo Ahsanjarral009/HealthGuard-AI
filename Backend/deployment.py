@@ -37,7 +37,7 @@ class PulseOxRiskPredictor:
             self.feature_columns = self.final_model["feature_columns"]
             self.risk_columns = self.final_model["risk_columns"]
 
-            print("✅ Model loaded successfully!")
+            print("Model loaded successfully!")
             print(f"   Features: {len(self.feature_columns)}")
             print(f"   Risks: {len(self.risk_columns)}")
             print(
@@ -45,7 +45,7 @@ class PulseOxRiskPredictor:
             )
 
         except Exception as e:
-            print(f"❌ Error loading models: {e}")
+            print(f"Error loading models: {e}")
             raise
 
     
@@ -152,7 +152,7 @@ class PulseOxRiskPredictor:
             
         except Exception as e:
             print(f"Prediction error: {e}")
-            return {risk: 0.0 for risk in self.risk_columns}
+            raise RuntimeError("Model inference failed") from e
     
     def predict_batch(self, patients_data, threshold=0.5):
         """

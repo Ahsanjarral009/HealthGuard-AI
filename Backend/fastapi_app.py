@@ -4,8 +4,9 @@ from fastapi import FastAPI, HTTPException, Depends, BackgroundTasks
 from pydantic import field_validator
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from db import get_connection
-from db_save_prediction import save_prediction_to_db, insert_assessment
+from db import connection, init_db
+from db_save_prediction import save_full_assessment
+from auth import hash_password, verify_password, create_session, get_current_user_id, get_optional_user_id
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field, validator
 from typing import List, Optional, Dict, Any, Tuple, Union
@@ -16,6 +17,8 @@ import time
 from datetime import datetime
 import uuid
 import json
+import sqlite3
+import math
 # Import your predictor
 from deployment import PulseOxRiskPredictor
 
@@ -47,7 +50,7 @@ class FeatureRequest(BaseModel):
         description="Either a list of 27 feature values or a dictionary with feature names"
     )
     detailed: bool = False
-    threshold: Optional[float] = 0.5
+    threshold: float = Field(0.5, ge=0, le=1)
     return_binary: bool = False
     userid: Optional[int] = None  # Allow user ID to pass
 
@@ -58,6 +61,9 @@ class FeatureRequest(BaseModel):
             raise ValueError(f'Expected 27 features, got {len(v)}')
         if isinstance(v, dict) and len(v) != 27:
             raise ValueError(f'Expected 27 features in dict, got {len(v)}')
+        values = v.values() if isinstance(v, dict) else v
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError("Features must be finite numbers")
         return v
 
 
@@ -173,16 +179,17 @@ async def startup_event():
     startup_time = time.time()
     
     try:
+        init_db()
         # Load the predictor
         predictor = PulseOxRiskPredictor()
         load_time = time.time() - startup_time
         
-        logger.info(f"✅ Model loaded successfully in {load_time:.2f} seconds")
+        logger.info(f"Model loaded successfully in {load_time:.2f} seconds")
         logger.info(f"   Features: {len(predictor.get_feature_names())}")
         logger.info(f"   Risks: {len(predictor.get_risk_names())}")
         
     except Exception as e:
-        logger.error(f"❌ Failed to load model: {e}")
+        logger.error(f"Failed to load model: {e}")
         raise e
 
 # ===================== Dependency Injection =====================
@@ -198,7 +205,10 @@ async def get_predictor():
 def format_patient_features(patient_data: Union[List[float], Dict[str, float]]) -> List[float]:
     """Format patient data to list of 27 features in correct order"""
     if isinstance(patient_data, dict):
-        return [patient_data.get(f, 0.0) for f in predictor.get_feature_names()]
+        names = predictor.get_feature_names()
+        if set(patient_data) != set(names):
+            raise HTTPException(status_code=422, detail="Feature names must match /features exactly")
+        return [patient_data[f] for f in names]
     elif isinstance(patient_data, list):
         return patient_data
     else:
@@ -239,113 +249,22 @@ async def get_features(predictor_instance: PulseOxRiskPredictor = Depends(get_pr
 ## saving Data in Database
 
 
-def insert_health_features(cursor, assessment_id, features: dict):
-    cursor.execute("""
-        INSERT INTO health_features (
-            assessment_id,
-            age,
-            spo2,
-            heart_rate,
-            perfusion_index,
-            temperature,
-            pulse_variability,
-            cough,
-            shortness_of_breath,
-            chest_pain,
-            fatigue,
-            dizziness,
-            nausea,
-            confusion,
-            sore_throat,
-            runny_nose,
-            age_group,
-            hr_zone,
-            spo2_zone,
-            oxygenation_score,
-            perfusion_score,
-            temperature_score,
-            respiratory_symptom_cluster,
-            systemic_symptom_cluster,
-            cardiac_symptom_cluster,
-            age_spo2_interaction,
-            hr_temp_interaction,
-            pi_age_interaction
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
-        assessment_id,
-        features["Age"],
-        features["SpO2"],
-        features["HeartRate"],
-        features["PerfusionIndex"],
-        features["Temperature"],
-        features["PulseVariability"],
-        features["Cough"],
-        features["Shortness_of_Breath"],
-        features["Chest_Pain"],
-        features["Fatigue"],
-        features["Dizziness"],
-        features["Nausea"],
-        features["Confusion"],
-        features["Sore_Throat"],
-        features["Runny_Nose"],
-        features["Age_Group"],
-        features["HR_Zone"],
-        features["SpO2_Zone"],
-        features["Oxygenation_Score"],
-        features["Perfusion_Score"],
-        features["Temperature_Score"],
-        features["Respiratory_Symptom_Cluster"],
-        features["Systemic_Symptom_Cluster"],
-        features["Cardiac_Symptom_Cluster"],
-        features["Age_SpO2_Interaction"],
-        features["HR_Temp_Interaction"],
-        features["PI_Age_Interaction"]
-    ))
-
-
-def save_full_assessment(
-    connection,
-    user_id: int,
-    features: dict,
-    health_status: str,
-    risk_score: float
-):
-    cursor = connection.cursor()
-
-    try:
-        assessment_id = insert_assessment(
-            cursor,
-            user_id,
-            health_status,
-            risk_score
-        )
-
-        insert_health_features(
-            cursor,
-            assessment_id,
-            features
-        )
-
-        connection.commit()
-        return assessment_id
-
-    except Exception as e:
-        connection.rollback()
-        raise e
-
-
-
 @app.post("/predict", response_model=PredictionResponse)
 async def predict(
     request: FeatureRequest,
     predictor_instance: PulseOxRiskPredictor = Depends(get_predictor),
-    save: bool = True
+    save: bool = True,
+    user_id: Optional[int] = Depends(get_optional_user_id)
 ):
     start_time = time.time()
-    prediction_id = str(uuid.uuid4())[:8]
+    prediction_id = str(uuid.uuid4())
     assessment_id = None
     
+    if save and user_id is None:
+        raise HTTPException(status_code=401, detail="Please log in to save an assessment")
+    if save and request.userid is not None and request.userid != user_id:
+        raise HTTPException(status_code=403, detail="User does not match the signed-in account")
+
     try:
         logger.info(f"Prediction {prediction_id} requested")
 
@@ -358,53 +277,20 @@ async def predict(
             result["emergency_detected"] = True
             result["clinical_emergency_flags"] = emergency_flags
         else:
-            result = (
-                predictor_instance.predict_with_triage(features)
-                if request.detailed
-                else predictor_instance.predict(features, return_binary=request.return_binary, threshold=request.threshold)
-            )
+            result = predictor_instance.predict_with_triage(features)
             result["assessment_type"] = "STANDARD"
             result["emergency_detected"] = False
 
-        # Ensure risk_level and risk_score are present
-        if "risk_level" not in result:
-            if "overall_risk_score" in result:
-                score = result["overall_risk_score"]
-                if score < 0.3:
-                    result["risk_level"] = "Low"
-                elif score < 0.6:
-                    result["risk_level"] = "Medium"
-                elif score < 0.8:
-                    result["risk_level"] = "High"
-                else:
-                    result["risk_level"] = "Critical"
-            else:
-                result["risk_level"] = "Medium"
-
-        if "risk_score" not in result:
-            result["risk_score"] = result.get("overall_risk_score", 0.5)
-
+        score = result["overall_emergency_score"]
+        severity = {"Low": 0, "Medium": 1, "High": 2, "Critical": 3}
+        result["risk_level"] = "Critical" if is_emergency else max(result["risk_levels"].values(), key=severity.get)
+        result["risk_score"] = score
         processing_time = time.time() - start_time
         timestamp = datetime.now()
-
         if save:
-            conn = get_connection()
             assessment_id = save_full_assessment(
-                connection=conn,
-                user_id=request.userid,
-                features=request.features,
-                health_status=result["risk_level"],
-                risk_score=result["risk_score"] 
-            )
-            conn.close()
-
-            save_prediction_to_db(
-                prediction_id=prediction_id,
-                result=result,
-                processing_time=processing_time,
-                timestamp=timestamp,
-                assessment_id=assessment_id
-            )
+                user_id, dict(zip(predictor_instance.get_feature_names(), features)),
+                result, prediction_id, processing_time, timestamp)
 
         return PredictionResponse(
             success=True,
@@ -414,6 +300,8 @@ async def predict(
             processing_time=processing_time,
             timestamp=timestamp
         )
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Prediction error {prediction_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -740,73 +628,47 @@ async def general_exception_handler(request, exc):
     )
 #======================Database Connection Test Endpoint=====================
 
-@app.get("/register-user")
-def register_user(email: str, password: str):
-    """Register a new user in the database"""
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=8, max_length=128)
+    username: str = Field(min_length=1, max_length=80)
+
+
+@app.post("/register-user")
+def register_user(data: RegisterRequest):
+    email = data.email.strip().lower()
+    username = data.username.strip()
+    if "@" not in email or not username:
+        raise HTTPException(status_code=422, detail="A valid email and username are required")
     try:
-        conn = get_connection()
-        cursor = conn.cursor()
-        
-        # Check if user already exists
-        cursor.execute("SELECT COUNT(*) FROM Users WHERE email = ?", (email,))
-        if cursor.fetchone()[0] > 0:
-            return {"success": False, "message": "User already exists"}
-        
-        # Insert new user
-        cursor.execute(
-            "INSERT INTO Users (email, password) VALUES (?, ?)",
-            (email, password)
-        )
-        conn.commit()
-        
-        cursor.close()
-        conn.close()
-        
-        return {"success": True, "message": "User registered successfully"}
-    
-    except Exception as e:
-        logger.error(f"Database error during user registration: {e}")
-        return {"success": False, "message": str(e)}
+        with connection() as conn:
+            cursor = conn.execute("INSERT INTO users (email, username, password_hash) VALUES (?, ?, ?)",
+                                  (email, username, hash_password(data.password)))
+            user_id = cursor.lastrowid
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail="Email is already registered")
+    return {"success": True, "message": "Account created", "userid": user_id}
+
 
 @app.post("/login-user")
 def login_user(data: LoginRequest):
-    conn = None
-    cursor = None
+    with connection() as conn:
+        row = conn.execute("SELECT * FROM users WHERE email = ?", (data.email.strip().lower(),)).fetchone()
+    if row is None or not verify_password(data.password, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    return {"success": True, "message": "Login successful", "userid": row["user_id"],
+            "username": row["username"], "token": create_session(row["user_id"])}
 
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
 
-        # Check credentials - fetch both userid and username
-        cursor.execute(
-            "SELECT user_id, username FROM Users WHERE email = ? AND passwords = ?",
-            (data.email, data.password)
-        )
-
-        row = cursor.fetchone()   # fetch data BEFORE closing cursor
-
-        if row is None:
-            return {"success": False, "message": "Invalid email or password"}
-
-        user_id = row[0]  # userid is first column
-        username = row[1]  # username is second column
-
-        return {
-            "success": True,
-            "message": "Login successful",
-            "userid": user_id,
-            "username": username
-        }
-
-    except Exception as e:
-        logger.error(f"Database error during user login: {e}")
-        return {"success": False, "message": "Internal server error"}
-
-    finally:
-        if cursor:
-            cursor.close()
-        if conn:
-            conn.close()
+@app.get("/assessments")
+def assessment_history(user_id: int = Depends(get_current_user_id)):
+    with connection() as conn:
+        rows = conn.execute("""SELECT a.*, p.prediction_json FROM health_assessments a
+            JOIN predictions p ON p.assessment_id = a.assessment_id
+            WHERE a.user_id = ? ORDER BY a.assessment_id DESC LIMIT 50""", (user_id,)).fetchall()
+    return [{"assessment_id": row["assessment_id"], "created_at": row["created_at"],
+             "health_status": row["health_status"], "risk_score": row["risk_score"],
+             "predictions": json.loads(row["prediction_json"])} for row in rows]
 
 
 # ===================== Main Execution =====================
@@ -824,5 +686,3 @@ if __name__ == "__main__":
 
     print("API is running at http://localhost:8000")
     print("Documentation available at http://localhost:8000/docs")
-    
-    

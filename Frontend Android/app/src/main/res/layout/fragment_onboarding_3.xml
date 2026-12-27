@@ -53,7 +53,7 @@
                 <ImageView
                     android:layout_width="51dp"
                     android:layout_height="58dp"
-                    android:contentDescription="Encrypted Data"
+                    android:contentDescription="Demo Data Storage"
                     android:src="@drawable/security_18264684" />
 
                 <LinearLayout
@@ -66,7 +66,7 @@
                     <TextView
                         android:layout_width="163dp"
                         android:layout_height="wrap_content"
-                        android:text="Encrypted Data"
+                        android:text="Demo Data Storage"
                         android:textColor="@color/text_primary"
                         android:textSize="16sp"
                         android:textStyle="bold" />
@@ -74,7 +74,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="All your health information is end-to-end encrypted."
+                        android:text="Synthetic assessments are stored on the demo server. Local Wi-Fi testing uses HTTP."
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
                 </LinearLayout>
@@ -112,7 +112,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="43dp"
-                        android:text="Choose what to share. Delete your data anytime from settings."
+                        android:text="Use synthetic inputs for this project demonstration."
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
                 </LinearLayout>
@@ -149,7 +149,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="37dp"
-                        android:text="We never sell your data to third parties or advertisers."
+                        android:text="Reports are shared only when you choose an app in the share sheet."
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
                 </LinearLayout>

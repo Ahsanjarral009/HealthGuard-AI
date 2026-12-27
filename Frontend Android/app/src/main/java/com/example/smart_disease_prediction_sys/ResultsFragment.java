@@ -70,8 +70,9 @@ public class ResultsFragment extends Fragment {
             Gson gson = new Gson();
             apiResponse = gson.fromJson(apiResponseJson, ApiResponse.class);
         } else {
-            // Fallback to mock data if needed
-            apiResponse = createMockResponse();
+            Toast.makeText(requireContext(), "No assessment results available", Toast.LENGTH_LONG).show();
+            requireActivity().finish();
+            return;
         }
 
         // Initialize views
@@ -141,7 +142,8 @@ public class ResultsFragment extends Fragment {
 
         // Set timestamp
         String currentTime = new SimpleDateFormat("MMMM dd, h:mm a", Locale.getDefault()).format(new Date());
-        tvTimestamp.setText("Assessment completed: " + currentTime);
+        String savedTime = getArguments() == null ? null : getArguments().getString("created_at");
+        tvTimestamp.setText("Assessment completed: " + (savedTime == null ? currentTime : savedTime.replace("T", " ").substring(0, 16)));
 
         // Check for emergency state
         boolean isEmergency = apiResponse.getEmergencyDetected() != null && apiResponse.getEmergencyDetected();
@@ -192,6 +194,7 @@ public class ResultsFragment extends Fragment {
         } else {
             // Regular risk assessment
             switch (overallRisk.toUpperCase()) {
+                case "CRITICAL":
                 case "HIGH":
                     colorRes = R.color.error;
                     progress = 75;
@@ -328,6 +331,7 @@ public class ResultsFragment extends Fragment {
 
     private void setRiskLevelColor(TextView textView, String level) {
         switch (level.toUpperCase()) {
+            case "CRITICAL":
             case "HIGH":
                 textView.setTextColor(getResources().getColor(R.color.error));
                 break;
@@ -359,21 +363,24 @@ public class ResultsFragment extends Fragment {
     }
 
     private void setupListeners() {
-        // Save Report
-        requireView().findViewById(R.id.btnSaveReport).setOnClickListener(v -> {
-            Toast.makeText(requireContext(), "Report saved to history", Toast.LENGTH_SHORT).show();
-        });
+        MaterialButton historyButton = requireView().findViewById(R.id.btnSaveReport);
+        historyButton.setText("View saved history");
+        historyButton.setOnClickListener(v -> requireActivity().finish());
 
-        // Share
         requireView().findViewById(R.id.btnShare).setOnClickListener(v -> {
-            new MaterialAlertDialogBuilder(requireContext())
-                    .setTitle("Share Results")
-                    .setMessage("Share your health assessment results with your doctor or family?")
-                    .setPositiveButton("Share", (dialog, which) -> {
-                        Toast.makeText(requireContext(), "Sharing feature coming soon", Toast.LENGTH_SHORT).show();
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
+            StringBuilder report = new StringBuilder("HealthGuard AI educational demo\n");
+            report.append("Overall risk: ").append(apiResponse.getOverallRiskLevel()).append("\n");
+            if (apiResponse.getProbabilities() != null) {
+                for (String risk : apiResponse.getProbabilities().keySet()) {
+                    report.append(risk.replace("_", " ")).append(": ")
+                            .append(apiResponse.getFormattedProbability(risk)).append("\n");
+                }
+            }
+            report.append("Synthetic-data prototype; not a clinical diagnosis.");
+            android.content.Intent share = new android.content.Intent(android.content.Intent.ACTION_SEND);
+            share.setType("text/plain");
+            share.putExtra(android.content.Intent.EXTRA_TEXT, report.toString());
+            startActivity(android.content.Intent.createChooser(share, "Share assessment"));
         });
 
         // New Assessment
@@ -447,55 +454,4 @@ public class ResultsFragment extends Fragment {
         }
     }
 
-    private ApiResponse createMockResponse() {
-        ApiResponse response = new ApiResponse();
-
-        // Set probabilities
-        response.setProbabilities(new java.util.HashMap<String, Double>() {{
-            put("Asthma_Exacerbation_Risk", 0.0324);
-            put("COPD_Risk", 0.0482);
-            put("Pneumonia_Risk", 0.0113);
-            put("COVID_Like_Risk", 0.0157);
-            put("Anemia_Risk", 0.0046);
-        }});
-
-        // Set risk levels
-        response.setRiskLevels(new java.util.HashMap<String, String>() {{
-            put("Asthma_Exacerbation_Risk", "Low");
-            put("COPD_Risk", "Low");
-            put("Pneumonia_Risk", "Low");
-            put("COVID_Like_Risk", "Low");
-            put("Anemia_Risk", "Low");
-        }});
-
-        // Set confidence scores
-        response.setConfidenceScores(new java.util.HashMap<String, Double>() {{
-            put("Asthma_Exacerbation_Risk", 0.9352);
-            put("COPD_Risk", 0.9036);
-            put("Pneumonia_Risk", 0.9774);
-            put("COVID_Like_Risk", 0.9686);
-            put("Anemia_Risk", 0.9907);
-        }});
-
-        // Set triage
-        ApiResponse.Triage triage = new ApiResponse.Triage();
-        triage.setLevel("GREEN");
-        triage.setCategory("Non-urgent");
-        triage.setRecommendedAction("Routine follow-up");
-        response.setTriage(triage);
-
-        // Set recommendations
-        response.setRecommendations(java.util.Arrays.asList(
-                "No immediate intervention needed",
-                "Continue monitoring your symptoms",
-                "Maintain regular hydration",
-                "Follow up with primary care physician in 1-2 weeks if symptoms persist"
-        ));
-
-        response.setOverallEmergencyScore(0.0260);
-        response.setAssessmentType("STANDARD");
-        response.setEmergencyDetected(false);
-
-        return response;
-    }
 }

@@ -23,7 +23,8 @@ public class SplashActivity extends AppCompatActivity {
 
 
         SessionManager sessionManager = new SessionManager(this) ;
-        boolean isLoggedIn = sessionManager.isLoggedIn();
+        boolean isLoggedIn = UserManager.getInstance(this).isLoggedIn()
+                && !getSharedPreferences("UserPrefs", MODE_PRIVATE).getString("TOKEN", "").isEmpty();
 
         // 2-second delay then navigate
         new Handler().postDelayed(() -> {

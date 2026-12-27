@@ -34,6 +34,13 @@ public class RecentAssessmentAdapter extends RecyclerView.Adapter<RecentAssessme
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         RecentAssessment assessment = assessmentList.get(position);
 
+        holder.itemView.setOnClickListener(v -> {
+            if (assessment.predictions == null) return;
+            android.content.Intent intent = new android.content.Intent(v.getContext(), AssessmentActivity.class);
+            intent.putExtra("api_response", new com.google.gson.Gson().toJson(assessment.predictions));
+            intent.putExtra("created_at", assessment.createdAt);
+            v.getContext().startActivity(intent);
+        });
         holder.tvDate.setText(assessment.getDate());
         holder.tvType.setText(assessment.getType());
         holder.tvResult.setText(assessment.getResult());

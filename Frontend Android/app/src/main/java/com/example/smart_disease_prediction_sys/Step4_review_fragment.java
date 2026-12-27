@@ -91,14 +91,7 @@ public class Step4_review_fragment extends Fragment {
                 .setPrettyPrinting()
                 .create();
 
-        // IMPORTANT: Use 10.0.2.2 for Android emulator to access localhost
-        // For real device on same network: http://YOUR_COMPUTER_IP:8000/
-        Retrofit retrofit = new Retrofit.Builder()
-                .baseUrl("http://10.0.2.2:8000/") // Ensure this matches your Flask server
-                .addConverterFactory(GsonConverterFactory.create(gson))
-                .build();
-
-        apiService = retrofit.create(ApiService.class);
+        apiService = ApiClient.create(requireContext());
     }
 
     private void initializeViews(View view) {
@@ -170,6 +163,7 @@ public class Step4_review_fragment extends Fragment {
         btnBack.setOnClickListener(v -> navigateBack());
 
         // Submit button
+        btnSubmit.setEnabled(checkConsent.isChecked());
         btnSubmit.setOnClickListener(v -> submitAssessment());
 
         // Consent checkbox validation
@@ -432,9 +426,6 @@ public class Step4_review_fragment extends Fragment {
     }
 
     private void submitAssessment() {
-        // First test the connection
-        testApiConnection();
-
         // Then show confirmation
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle("Submit Assessment")
@@ -458,8 +449,7 @@ public class Step4_review_fragment extends Fragment {
             Log.e("Step4Fragment", "Payload does NOT contain userid!");
         }
 
-        String jsonPayload = gson.toJson(payload);
-        Log.d("API_PAYLOAD", "Sending payload: " + jsonPayload);
+
 
         Call<PredictionApiResponse> call = apiService.predictDisease(payload);
 
@@ -556,40 +546,6 @@ public class Step4_review_fragment extends Fragment {
                 .setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss())
                 .show();
     }
-    private void testApiConnection() {
-        // Simple test to verify API connectivity
-        Map<String, Object> testPayload = new HashMap<>();
-        Map<String, Double> testFeatures = new HashMap<>();
-        testFeatures.put("Age", 30.0);
-        testFeatures.put("SpO2", 98.0);
-        testFeatures.put("HeartRate", 75.0);
-        testFeatures.put("Temperature", 37.0);
-        testFeatures.put("PerfusionIndex", 5.0);
-
-        testPayload.put("features", testFeatures);
-        testPayload.put("detailed", false);
-        testPayload.put("return_binary", false);
-        testPayload.put("threshold", 0.5);
-
-        Log.d("API_TEST", "Testing connection with simple payload");
-
-        Call<Object> testCall = apiService.testPredict(testPayload);
-        testCall.enqueue(new Callback<Object>() {
-            @Override
-            public void onResponse(Call<Object> call, Response<Object> response) {
-                if (response.isSuccessful()) {
-                    Log.d("API_TEST", "Connection successful! Status: " + response.code());
-                } else {
-                    Log.e("API_TEST", "Connection failed. Code: " + response.code());
-                }
-            }
-
-            @Override
-            public void onFailure(Call<Object> call, Throwable t) {
-                Log.e("API_TEST", "Connection error: " + t.getMessage());
-            }
-        });
-    }
     private void setLoadingState(boolean isLoading) {
         if (isLoading) {
             btnSubmit.setText("Analyzing...");
@@ -599,7 +555,7 @@ public class Step4_review_fragment extends Fragment {
             }
         } else {
             btnSubmit.setText("Submit Assessment");
-            btnSubmit.setEnabled(true);
+            btnSubmit.setEnabled(checkConsent.isChecked());
             if (loadingIndicator != null) {
                 loadingIndicator.setVisibility(View.GONE);
             }

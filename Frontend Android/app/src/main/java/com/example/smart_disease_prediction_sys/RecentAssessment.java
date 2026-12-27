@@ -6,12 +6,20 @@ public class RecentAssessment {
     private String type;
     private String result;
     private int colorRes;
+    public ApiResponse predictions;
+    public String createdAt;
 
     public RecentAssessment(String date, String type, String result, int colorRes) {
         this.date = date;
         this.type = type;
         this.result = result;
         this.colorRes = colorRes;
+    }
+
+    public RecentAssessment(String date, String type, String result, int colorRes, ApiResponse predictions, String createdAt) {
+        this(date, type, result, colorRes);
+        this.predictions = predictions;
+        this.createdAt = createdAt;
     }
 
     // Getters

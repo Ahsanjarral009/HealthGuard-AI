@@ -317,49 +317,22 @@ public class AssesmentViewModel extends ViewModel {
         // ===============================
         // 2. DERIVED FEATURES (API LOGIC)
         // ===============================
-        // Age Group
-        double ageGroupVal;
-        if (ageVal <= 18) ageGroupVal = 0;
-        else if (ageVal <= 40) ageGroupVal = 1;
-        else if (ageVal <= 60) ageGroupVal = 2;
-        else ageGroupVal = 3;
-
-        // HR Zone
-        double hrZoneVal;
-        if (hrVal < 60) hrZoneVal = 0;
-        else if (hrVal <= 100) hrZoneVal = 1;
-        else hrZoneVal = 2;
-
-        // SpO2 Zone
-        double spo2ZoneVal;
-        if (spo2Val >= 95) spo2ZoneVal = 2;
-        else if (spo2Val >= 90) spo2ZoneVal = 1;
-        else spo2ZoneVal = 0;
-
-        // Scores
-        double oxygenationScore = spo2ZoneVal;
-
-        double perfusionScore;
-        if (piVal >= 5) perfusionScore = 3;
-        else if (piVal >= 3) perfusionScore = 2;
-        else perfusionScore = 1;
-
-        double temperatureScore;
-        if (tempVal < 37.5) temperatureScore = 1;
-        else if (tempVal < 38.5) temperatureScore = 2;
-        else temperatureScore = 3;
-
-        // Symptom Clusters
-        double respiratoryCluster = (coughVal || sobVal) ? 1.0 : 0.0;
-        double systemicCluster = (fatigueVal || dizzinessVal || nauseaVal) ? 1.0 : 0.0;
-        double cardiacCluster = (chestPainVal || hrVal > 100) ? 1.0 : 0.0;
-
-        // Interactions
-        double ageSpo2Interaction = ageVal * (spo2Val / 100.0);
-        double hrTempInteraction = hrVal * tempVal;
-        double piAgeInteraction = piVal * (ageVal / 10.0);
-
-
+        // Match the feature engineering used by data_set_creation2.py.
+        double ageGroupVal = ageVal < 2 ? 0 : ageVal < 18 ? 1 : ageVal < 65 ? 2 : 3;
+        double hrZoneVal = hrVal < 60 ? 0 : hrVal < 100 ? 1 : hrVal < 120 ? 2 : 3;
+        double spo2ZoneVal = spo2Val < 90 ? 3 : spo2Val < 94 ? 2 : spo2Val < 97 ? 1 : 0;
+        double oxygenationScore = Math.max(0, Math.min(10, (100 - spo2Val) + (hrVal - 72) / 20.0));
+        double perfusionScore = Math.max(0, Math.min(10,
+                Math.max(0, Math.min(10, 3.0 - piVal)) + (hrVal - 72) / 15.0));
+        double temperatureScore = Math.abs(tempVal - 37.0) * 3;
+        double respiratoryCluster = (coughVal ? 1 : 0) + (sobVal ? 1 : 0)
+                + (soreThroatVal ? 1 : 0) + (runnyNoseVal ? 1 : 0);
+        double systemicCluster = (fatigueVal ? 1 : 0) + (dizzinessVal ? 1 : 0)
+                + (nauseaVal ? 1 : 0) + (confusionVal ? 1 : 0);
+        double cardiacCluster = (chestPainVal ? 1 : 0) + (sobVal ? 1 : 0);
+        double ageSpo2Interaction = ageVal * (100 - spo2Val) / 100.0;
+        double hrTempInteraction = hrVal * (tempVal - 36.5);
+        double piAgeInteraction = piVal * ageVal / 100.0;
 
         // ===============================
         // 3. BUILD features DICTIONARY (ORDERED)
@@ -402,7 +375,7 @@ public class AssesmentViewModel extends ViewModel {
         Map<String, Object> payload = new HashMap<>();
         payload.put("features", features);
         payload.put("userid", userIdVal);  // Add userid to payload
-        payload.put("detailed", false);
+        payload.put("detailed", true);
         payload.put("return_binary", false);
         payload.put("threshold", 0.5);
 

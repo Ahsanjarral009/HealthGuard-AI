@@ -209,7 +209,7 @@ public class MainActivity extends AppCompatActivity {
         loadRecentAssessments(userid);
 
         // Update last check date
-        updateLastCheckDate();
+
 
         Log.d(TAG, "User loaded: " + username + " (ID: " + userid + ")");
     }
@@ -273,15 +273,18 @@ public class MainActivity extends AppCompatActivity {
         try {
             switch (status.toLowerCase()) {
                 case "excellent":
+                case "low":
                 case "good":
                     chipHealthStatus.setChipBackgroundColorResource(R.color.success_light);
                     chipHealthStatus.setChipIconResource(R.drawable.check_16799048);
                     break;
                 case "fair":
+                case "medium":
                 case "moderate":
                     chipHealthStatus.setChipBackgroundColorResource(R.color.warning_light);
                     chipHealthStatus.setChipIconResource(R.drawable.ic_warning);
                     break;
+                case "high":
                 case "poor":
                 case "critical":
                     chipHealthStatus.setChipBackgroundColorResource(R.color.error_light);
@@ -300,39 +303,50 @@ public class MainActivity extends AppCompatActivity {
         editor.apply();
     }
 
-    private void updateLastCheckDate() {
-        String currentDate = new SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(new Date());
-        tvLastCheck.setText("Last check: " + currentDate);
-        editor.putString(KEY_LAST_CHECK, currentDate);
-        editor.apply();
-    }
-
     private void loadRecentAssessments(int userId) {
-        // Check if adapter is initialized
-        if (recentAdapter == null) {
-            Log.e(TAG, "Adapter not initialized when loading recent assessments");
-            return;
-        }
-
-        // Clear existing data
-        recentAdapter.clearData();
-
-        // Check if we have any saved assessments in SharedPreferences
-        String savedAssessments = sharedPreferences.getString("RECENT_ASSESSMENTS_" + userId, "");
-
-        if (!savedAssessments.isEmpty()) {
-            // In real app, parse saved assessments here
-            // For now, show mock data
-            List<RecentAssessment> recentList = new ArrayList<>();
-            recentList.add(new RecentAssessment("Today", "Respiratory Check", "Normal", R.color.success));
-            recentList.add(new RecentAssessment("Yesterday", "Full Assessment", "Moderate", R.color.warning));
-
-            recentAdapter.setData(recentList);
-            tvNoRecent.setVisibility(View.GONE);
-        } else {
-            tvNoRecent.setVisibility(View.VISIBLE);
-            tvNoRecent.setText("No assessments yet. Start your first one!");
-        }
+        if (recentAdapter == null) return;
+        ApiClient.create(this).history().enqueue(new retrofit2.Callback<List<AssessmentHistory>>() {
+            @Override
+            public void onResponse(retrofit2.Call<List<AssessmentHistory>> call,
+                                   retrofit2.Response<List<AssessmentHistory>> response) {
+                if (isFinishing() || !viewModel.isUserLoggedIn()) return;
+                if (response.code() == 401) {
+                    UserManager.getInstance(MainActivity.this).logout();
+                    navigateToLogin();
+                    return;
+                }
+                if (!response.isSuccessful() || response.body() == null) {
+                    tvNoRecent.setVisibility(View.VISIBLE);
+                    tvNoRecent.setText("Could not load history. Please try again.");
+                    return;
+                }
+                List<AssessmentHistory> history = response.body();
+                List<RecentAssessment> cards = new ArrayList<>();
+                for (AssessmentHistory item : history) {
+                    int color = item.healthStatus.equalsIgnoreCase("Low") ? R.color.success
+                            : item.healthStatus.equalsIgnoreCase("Medium") ? R.color.warning : R.color.error;
+                    cards.add(new RecentAssessment(item.createdAt.replace("T", " ").substring(0, 16),
+                            "Assessment #" + item.id, item.healthStatus, color, item.predictions, item.createdAt));
+                }
+                recentAdapter.setData(cards);
+                tvNoRecent.setVisibility(cards.isEmpty() ? View.VISIBLE : View.GONE);
+                tvNoRecent.setText("No assessments yet. Start your first one!");
+                if (!history.isEmpty()) {
+                    AssessmentHistory latest = history.get(0);
+                    updateHealthStatus(latest.healthStatus);
+                    tvLastCheck.setText("Last check: " + latest.createdAt.replace("T", " ").substring(0, 16));
+                } else {
+                    updateHealthStatus("Not available");
+                    tvLastCheck.setText("Last check: Not available");
+                }
+            }
+            @Override
+            public void onFailure(retrofit2.Call<List<AssessmentHistory>> call, Throwable error) {
+                if (isFinishing()) return;
+                tvNoRecent.setVisibility(View.VISIBLE);
+                tvNoRecent.setText("Cannot reach server. Check Wi-Fi and try again.");
+            }
+        });
     }
 
     private void setupClickListeners() {

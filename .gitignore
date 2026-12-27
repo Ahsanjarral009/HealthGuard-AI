@@ -1,23 +1,34 @@
 # Android
 *.iml
-.gradle
-/local.properties
-/.idea/
-/build/
-/captures/
+.gradle/
+local.properties
+.idea/
+**/build/
+captures/
 .externalNativeBuild/
+.cxx/
+*.jks
+*.keystore
 
-# Python / FastAPI
+# Python runtime and local database
 __pycache__/
-*.pyc
+*.py[cod]
+.venv/
 env/
 venv/
+Backend/data/
 *.sqlite3
+*.sqlite3-*
+*.db-wal
+*.db-shm
 *.log
+.env
+.env.*
+!.env.example
+
+# Generated image exports
+my-fastapi-image.tar
 
 # OS
 .DS_Store
 Thumbs.db
-
-echo "my-fastapi-image.tar" >> .gitignore
-echo "venv/" >> .gitignore

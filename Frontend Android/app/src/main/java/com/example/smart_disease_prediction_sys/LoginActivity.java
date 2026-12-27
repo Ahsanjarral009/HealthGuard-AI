@@ -59,17 +59,12 @@ public class LoginActivity extends AppCompatActivity {
     private void initializeApiService() {
         gson = new Gson();
 
-        Retrofit retrofit = new Retrofit.Builder()
-                .baseUrl("http://10.0.2.2:8000/")
-                .addConverterFactory(GsonConverterFactory.create(gson))
-                .build();
-
-        apiService = retrofit.create(ApiService.class);
+        apiService = ApiClient.create(this);
     }
 
     private void checkExistingLogin() {
         boolean isLoggedIn = sharedPreferences.getBoolean("IS_LOGGED_IN", false);
-        if (isLoggedIn) {
+        if (isLoggedIn && !sharedPreferences.getString("TOKEN", "").isEmpty()) {
             // Auto-login user
             int savedUserId = sharedPreferences.getInt("USERID", -1);
             String savedUsername = sharedPreferences.getString("USERNAME", "");
@@ -101,7 +96,7 @@ public class LoginActivity extends AppCompatActivity {
 
         Map<String, Object> payload = viewModel.prepareApiPayloadlogin();
 
-        Log.d("LOGIN_PAYLOAD", new Gson().toJson(payload));
+
 
         Call<LoginResponse> call = apiService.login(payload);
 
@@ -114,6 +109,7 @@ public class LoginActivity extends AppCompatActivity {
                     if (res.isSuccess()) {
                         // Save user data to SharedPreferences
 
+                        sharedPreferences.edit().putString("TOKEN", res.getToken()).apply();
                         saveUserData(res);
                         UserManager.getInstance(LoginActivity.this).saveUser(res.getUserid(), res.getUsername());
                         // Set userid in ViewModel

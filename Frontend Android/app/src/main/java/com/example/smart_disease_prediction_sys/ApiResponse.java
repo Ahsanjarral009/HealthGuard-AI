@@ -104,8 +104,16 @@ public class ApiResponse {
     }
 
     // Helper methods
+    @SerializedName("risk_level")
+    private String overallRiskLevel;
+
     public String getOverallRiskLevel() {
+        if (Boolean.TRUE.equals(emergencyDetected)) return "CRITICAL";
+        if (overallRiskLevel != null) return overallRiskLevel.toUpperCase();
         if (riskLevels != null) {
+            for (String level : riskLevels.values()) {
+                if ("Critical".equalsIgnoreCase(level)) return "CRITICAL";
+            }
             // Check if any disease has high risk
             for (Map.Entry<String, String> entry : riskLevels.entrySet()) {
                 if (entry.getValue().equalsIgnoreCase("HIGH")) {

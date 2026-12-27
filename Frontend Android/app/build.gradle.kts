@@ -7,6 +7,7 @@ plugins {
 android {
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
     namespace = "com.example.smart_disease_prediction_sys"
     compileSdk = 34
@@ -17,6 +18,8 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
+        val apiBaseUrl = providers.gradleProperty("API_BASE_URL").orElse("https://api.example.com/").get()
+        buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl.trimEnd('/')}/\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
